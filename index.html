@@ -1,0 +1,239 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LINE UP - CAT 3</title>
+<style>
+body { font-family: Arial; background:#f5f5f5; }
+table { border-collapse: collapse; width:100%; background:white; }
+th, td { border:1px solid #333; padding:6px; text-align:center; font-size:14px; }
+th { background:#9fb3d1; }
+.subhead { background:#c9d5ea; font-weight:bold; }
+.prev { background:#ffffff; }
+.present { background:#f3e6c4; }
+.remarks1 { background:#d9ead3; }
+.remarks2 { background:#ead1dc; }
+button { padding:6px 10px; margin:5px; cursor:pointer; }
+.deleteBtn { background:red; color:white; border:none; padding:4px 8px; cursor:pointer; }
+input { width:100%; border:none; text-align:center; background:transparent; }
+@media print { button { display:none; } body { background:white; } }
+</style>
+</head>
+<body>
+
+<h2>LINE UP - CATEGORY 3</h2>
+
+<input id="searchInput" placeholder="🔍 Search driver..." onkeyup="searchDriver()" style="padding:6px;width:250px;margin:5px;">
+
+<button onclick="addDriver()">➕ Add Driver</button>
+<button onclick="saveData()">💾 Save</button>
+<button onclick="printTable()">🖨️ Print</button>
+<button onclick="undoAction()">↩️ Undo</button>
+<button onclick="redoAction()">↪️ Redo</button>
+<input type="file" id="fileInput" accept=".csv" onchange="importFile(event)">
+
+<table id="lineupTable">
+<thead>
+<tr>
+<th rowspan="2">NAME OF DRIVER</th>
+<th colspan="2">PREVIOUS TRIP</th>
+<th rowspan="2">REMARKS</th>
+<th colspan="2">PRESENT TRIP</th>
+<th rowspan="2">REMARKS</th>
+<th rowspan="2">#</th>
+<th rowspan="2">ACTION</th>
+</tr>
+<tr class="subhead">
+<th>CAT 3</th>
+<th>DATE</th>
+<th>CAT 3</th>
+<th>DATE</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+
+<script>
+let undoStack = [];
+let redoStack = [];
+
+function saveState(){
+  const rows=document.querySelectorAll("#lineupTable tbody tr");
+  let data=[];
+
+  rows.forEach(r=>{
+    let rowData=[];
+    for(let i=0;i<8;i++){
+      rowData.push(r.cells[i].children[0].value);
+    }
+    data.push(rowData);
+  });
+
+  undoStack.push(JSON.stringify(data));
+  redoStack = [];
+}
+
+function restoreState(state){
+  const table=document.querySelector("#lineupTable tbody");
+  const data=JSON.parse(state);
+  table.innerHTML="";
+
+  data.forEach(d=> addRowFromData(d));
+}
+
+function undoAction(){
+  if(undoStack.length < 2) return;
+  const current = undoStack.pop();
+  redoStack.push(current);
+  restoreState(undoStack[undoStack.length - 1]);
+}
+
+function redoAction(){
+  if(redoStack.length === 0) return;
+  const state = redoStack.pop();
+  undoStack.push(state);
+  restoreState(state);
+}
+
+function getTodayDate(){ return new Date().toISOString().split('T')[0]; }
+function parseDate(v){ let d=new Date(v); return isNaN(d)?new Date(0):d; }
+
+function autoProcess(){
+  saveState();
+  const table=document.querySelector("#lineupTable tbody");
+  let rows=Array.from(table.rows);
+
+  rows.forEach(row=>{
+    let prevTrip=row.cells[1].children[0];
+    let prevDate=row.cells[2].children[0];
+    let presentTrip=row.cells[4].children[0];
+    let presentDate=row.cells[5].children[0];
+
+    if(presentTrip.value!==""){
+      presentDate.value=getTodayDate();
+      prevTrip.value=presentTrip.value;
+      prevDate.value=presentDate.value;
+      presentTrip.value="";
+      presentDate.value="";
+      table.appendChild(row);
+    }
+  });
+
+  rows=Array.from(table.rows);
+  rows.sort((a,b)=>parseDate(a.cells[2].children[0].value)-parseDate(b.cells[2].children[0].value));
+  table.innerHTML="";
+  rows.forEach(r=>table.appendChild(r));
+  saveData();
+}
+
+// ENTER trigger
+document.addEventListener("keydown", function(e){
+  if(e.key !== "Enter") return;
+  if(!e.target.closest("td")) return;
+
+  const cellIndex = e.target.parentElement.cellIndex;
+  const row = e.target.closest("tr");
+
+  if(cellIndex === 4){
+    e.preventDefault();
+    const presentTrip = row.cells[4].children[0].value;
+    if(presentTrip !== "") autoProcess();
+  }
+});
+
+function addRowFromData(d){
+  const table=document.querySelector("#lineupTable tbody");
+  const row=document.createElement("tr");
+  row.innerHTML=`
+    <td><input value="${d[0]||''}"></td>
+    <td class="prev"><input readonly value="${d[1]||''}"></td>
+    <td class="prev"><input readonly value="${d[2]||''}"></td>
+    <td class="remarks1"><input value="${d[3]||''}"></td>
+    <td class="present"><input value="${d[4]||''}"></td>
+    <td class="present"><input value="${d[5]||''}"></td>
+    <td class="remarks1"><input value="${d[6]||''}"></td>
+    <td><input value="${d[7]||''}"></td>
+    <td><button class="deleteBtn" onclick="deleteRow(this)">Delete</button></td>`;
+  table.appendChild(row);
+}
+
+function addDriver(){
+  saveState();
+  addRowFromData(["","","","","","","",""]);
+}
+
+function deleteRow(btn){
+  saveState();
+  const row = btn.closest("tr");
+  row.remove();
+  saveData();
+}
+
+function showNotification(msg, ok=true){
+  let n=document.getElementById('notif');
+  if(!n){
+    n=document.createElement('div');
+    n.id='notif';
+    Object.assign(n.style,{position:'fixed',top:'10px',right:'10px',padding:'10px',color:'white',zIndex:9999});
+    document.body.appendChild(n);
+  }
+  n.style.background= ok?'green':'red';
+  n.innerText=msg; n.style.display='block';
+  setTimeout(()=>n.style.display='none',2000);
+}
+
+function saveData(){
+  try{
+    const rows=document.querySelectorAll("#lineupTable tbody tr");
+    let data=[];
+    rows.forEach(r=>{
+      let rowData=[];
+      for(let i=0;i<8;i++){
+        rowData.push(r.cells[i].children[0].value);
+      }
+      data.push(rowData);
+    });
+    localStorage.setItem("lineupData",JSON.stringify(data));
+    showNotification('✅ Saved successfully!', true);
+  }catch(e){ showNotification('❌ Save failed!', false); }
+}
+
+function loadData(){
+  const table=document.querySelector("#lineupTable tbody");
+  let stored=localStorage.getItem("lineupData");
+  let data= stored? JSON.parse(stored):[];
+  table.innerHTML="";
+  data.forEach(d=> addRowFromData(d));
+  saveState();
+}
+
+function importFile(e){
+  saveState();
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=function(ev){
+    const rows=ev.target.result.split("\n").map(r=>r.split(","));
+    const table=document.querySelector("#lineupTable tbody");
+    table.innerHTML="";
+    rows.forEach(r=> addRowFromData(r));
+    showNotification('✅ File imported!', true);
+  };
+  reader.readAsText(file);
+}
+
+function printTable(){ window.print(); }
+
+function searchDriver(){
+  const val=document.getElementById('searchInput').value.toLowerCase();
+  document.querySelectorAll('#lineupTable tbody tr').forEach(row=>{
+    const name=row.cells[0].children[0].value.toLowerCase();
+    row.style.display = name.includes(val)?'':'none';
+  });
+}
+
+window.onload=loadData;
+</script>
+
+</body>
+</html>
